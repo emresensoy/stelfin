@@ -82,6 +82,7 @@
   button[disabled] { opacity: 0.6; cursor: not-allowed; }
   button.secondary { color: var(--fg); background: transparent; border: 1px solid var(--line); }
   button.spaced { margin-top: 0.75rem; }
+  canvas.qr { display: block; margin: 0.75rem auto 0; max-width: 100%; height: auto; image-rendering: pixelated; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   /* The refusal box takes focus so a screen reader announces it, which
      also gives it a ring. The ring should be its own colour: an accent-
@@ -188,6 +189,27 @@
       it in one click.
     </p>
 
+    <div id="phoneOffer" hidden>
+      <h2>Sign on a phone</h2>
+      <p class="note flush" id="phoneNote">
+        Opens this transaction in a Stellar wallet app on your phone, or scan the
+        code from one. The wallet shows it to you again and sends your signature
+        back here; it does not submit anything. The link works once, for a few
+        minutes.
+      </p>
+      <button id="phoneStart" type="button" class="secondary spaced">Sign on a phone</button>
+      <div id="phoneReady" hidden>
+        <button id="phoneOpen" type="button" class="spaced">Open in a wallet app</button>
+        <canvas id="phoneQR" class="qr" role="img"
+                aria-label="QR code of the same link, to scan with a wallet app on a phone"></canvas>
+        <p id="phoneTooBig" class="note" hidden>
+          This transaction is too large for a QR code. Open the link on the phone
+          itself, or copy the envelope below instead.
+        </p>
+      </div>
+      <p id="phoneStatus" class="note" role="status" aria-live="polite" hidden></p>
+    </div>
+
     <h2 id="pasteHeading">Add your signature</h2>
     <p class="note flush" id="envelopeNote">
       Copy the envelope, sign it in your wallet, and paste it back. Any wallet
@@ -224,6 +246,8 @@
 <script src="/static/freighter-api.min.js"></script>
 <script src="/static/wallet.js"></script>
 <script src="/static/outcome.js"></script>
+<script src="/static/qrcode-generator.js"></script>
+<script src="/static/sep7.js"></script>
 <script src="/static/approve.js"></script>
 </body>
 </html>

@@ -148,6 +148,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /v1/proposal", s.handleProposal)
 	mux.HandleFunc("POST /v1/proposal/approve", s.handleApprove)
 	mux.HandleFunc("POST /v1/proposal/execute", s.handleExecute)
+	mux.HandleFunc("POST /v1/proposal/wallet-link", s.handleWalletLink)
+	mux.HandleFunc("POST /v1/proposal/wallet-callback", s.handleWalletCallback)
 	mux.HandleFunc("GET /v1/call", s.handleCall)
 	mux.HandleFunc("POST /v1/call/submit", s.handleCallSubmit)
 	mux.HandleFunc("GET /v1/statement", s.handleStatement)

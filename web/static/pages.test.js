@@ -36,9 +36,13 @@ const NEEDS = {
   "outcome.js": [],
   // Finds the key this device holds for a wallet, by the wallet's address.
   "devicekey.js": ["stellar-sdk.min.js"],
+  // Vendored QR encoder (see VENDOR.json): draws the SEP-7 link as a code.
+  "qrcode-generator.js": [],
+  // Builds the SEP-7 link a phone wallet opens, and its QR code.
+  "sep7.js": ["qrcode-generator.js"],
   "approve.js": [
     "linktoken.js", "stellar-sdk.min.js", "describe.js", "policy.js", "chain.js", "clipboard.js", "wallet.js",
-    "outcome.js",
+    "outcome.js", "sep7.js",
   ],
   "reclaim.js": [
     "linktoken.js", "stellar-sdk.min.js", "describe.js", "policy.js", "devicekey.js", "chain.js", "clipboard.js",

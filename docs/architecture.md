@@ -751,6 +751,52 @@ under the `Default` rule.
    in any other asset the account holds falls to the `Default` rule. Refuse
    other assets, or give each one its own bands?
 
+### Signing from a phone (SEP-7)
+
+A phone has no browser extension, so the approve page also offers a SEP-7
+`web+stellar:tx` link, and a QR code of it for a phone looking at a laptop.
+The wallet app signs and POSTs the envelope back to a callback instead of
+submitting it: a multisig treasury gathers every signature on one envelope, so
+no single wallet may send it to the network.
+
+The page offers the link only after its own checks on the envelope have
+passed, and builds it itself from the envelope it checked. From the server it
+asks for one thing:
+
+- `POST /v1/proposal/wallet-link`, with the approve token as `Bearer`, mints a
+  **wallet callback** and returns `{callback_url, expires_at}`.
+- `POST /v1/proposal/wallet-callback?c=<capability>` is where the wallet sends
+  the signed envelope, form-encoded as `xdr`, as SEP-7 has it.
+
+The callback cannot carry the approve token, because SEP-7 callbacks are plain
+URLs and URLs are logged by wallets, proxies and servers. So it carries its own
+capability, made worth little once logged:
+
+- 32 random bytes. Only its SHA-256 is stored, in `wallet_callbacks`, so a
+  database read hands out no working callbacks.
+- One proposal, one person (an audit note, as with the approve token), one use.
+  It is claimed by a conditional `UPDATE`, as a SEP-10 challenge is, so two
+  deliveries of it cannot both pass. Minting another for the same proposal
+  supersedes the live one.
+- Ten minutes, and never past the proposal's own expiry.
+- It grants offering a signature and nothing else: it cannot read the proposal
+  or execute it. The envelope goes through exactly the checks
+  `POST /v1/proposal/approve` makes — same hash as the proposal, signatures
+  counted only from keys on the treasury now.
+- It is claimed before the envelope is looked at, so one that delivers the
+  wrong envelope is spent too. The page mints another; a logged URL cannot be
+  retried.
+
+The page learns of the signature by reading `GET /v1/proposal` every few
+seconds while the code is shown, and stops when the signer list grows or the
+capability expires. Logs carry the org, the proposal, the owner and the first
+eight hex characters of the capability's hash — never the capability, the
+envelope or a token. An envelope too large for any QR code (a big batch) gets
+no QR; the link and the paste box stay.
+
+`origin_domain` and a request `signature` are not sent yet. Wallets that
+require them will show the request as unverified.
+
 ### What is next
 
 Nothing on this list is waiting to be built. What is left is what no test here
