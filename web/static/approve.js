@@ -68,7 +68,10 @@
     return res.json();
   }
 
-  function explain(err) {
+  // explain names what went wrong. write is true for a request that signs or
+  // submits: when its outcome is unknown, the page must not say nothing
+  // happened. See outcome.js.
+  function explain(err, write) {
     switch (err.status) {
       case 401:
         return ["This link has expired.", "Ask stelfin for a new one in your chat."];
@@ -92,7 +95,10 @@
       case 503:
         return ["Approvals are not available.", "This deployment has not enabled them."];
       default:
-        return ["Something went wrong.", "Nothing was changed — please try again in a moment."];
+        return StelfinOutcome.fallback(err, {
+          write,
+          ask: "Ask stelfin in your chat: /proposals shows where it stands. Check there before trying again.",
+        });
     }
   }
 
@@ -312,7 +318,7 @@
       $("alert").hidden = true;
       return render(data);
     } catch (err) {
-      const [title, detail] = explain(err);
+      const [title, detail] = explain(err, Boolean(signedXDR));
       // A rejected signature leaves the proposal itself intact, so the page
       // stays usable and the next attempt can be pasted into the same box.
       notice(title, detail, err.status === 400 && !$("proposal").hidden);
@@ -369,7 +375,7 @@
         $("proposal").hidden = true;
         $("done").hidden = false;
       } catch (err) {
-        const [title, detail] = explain(err);
+        const [title, detail] = explain(err, true);
         fail(title, detail);
       }
     });
