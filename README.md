@@ -236,13 +236,16 @@ rather than an error.
 | `settlement/`       | Stellar transaction building and submission.                |
 | `ingestion/`        | Horizon → ledger reconciliation worker.                     |
 | `chat/`             | The platform-agnostic contract every transport implements.  |
+| `chat/chattest/`    | Fake transport and conformance suite for transports.        |
 | `core/`             | Routing: tenancy, the delivery claim, roles, commands.      |
 | `identity/`         | SEP-10 challenges, for proving control of an address.       |
 | `ledger/store`      | Every query in the system, org-scoped.                      |
 | `internal/telegram` | The Telegram Bot API transport.                             |
 | `internal/discord`  | The Discord interactions transport.                         |
 | `internal/config`   | Environment loading and validation.                         |
+| `internal/pgtest`   | Embedded Postgres harness used by the test suite.           |
 | `contracts/`        | The Soroban contracts, in Rust, and what is on chain.       |
+| `contracts/treasuryabi` | Go ABI encoding/decoding for the Soroban treasury contract. |
 | `signer/`           | The seam between stelfin and anything holding a key.        |
 | `web/`              | Confirmation and enrollment pages served to the user.       |
 | `marketing/`        | The public site, a separate Next.js module.                 |
@@ -250,7 +253,7 @@ rather than an error.
 | `cmd/stelfind`      | Server entrypoint, configured through the environment.      |
 | `cmd/stelfin-dev`   | The same server for a laptop: embedded Postgres, `.env`.    |
 | `cmd/stelfinctl`    | The operator's tool: list workspaces, suspend or resume one. |
-| `connector/`        | The connector model and guard; Sheets, MCP client, webhook, egress. |
+| `connector/`        | The connector model and guard (`egress`, `mcpclient`, `sheets`, `webhook`). |
 | `mcp/`              | stelfin as an MCP server at `POST /mcp`: read, and a tier that can only draft. |
 | `e2e/`              | The whole flow against live testnet (`make e2e`).           |
 

@@ -35,13 +35,13 @@ Discord  ─┘        │           │              └─ Soroban RPC (contra
                    │           ├─ ledger  (Postgres, double-entry, org-scoped)
                    │           ├─ identity (SEP-10, roles)
                    │           ├─ signer   (operator / external)
-                   │           └─ connector (Sheets, MCP client)
+                   │           └─ connector (Sheets, MCP client, webhook, egress)
                    │
                    └─ web  ── the browser that verifies and signs
                               (confirm · enroll · link · approve · reclaim · call)
 
-mcpserver ── read-only and propose-only tools, for agents outside
-contracts ── dao_treasury · connector_registry  (Rust, one Cargo workspace)
+mcp       ── read-only and propose-only tools, for agents outside
+contracts ── dao-treasury · connector-registry · treasuryabi  (Rust workspace + Go ABI)
 ```
 
 Package layout:
@@ -51,20 +51,32 @@ Package layout:
 | `chat/` | the platform-agnostic contract: `Actor`, `Conversation`, `Inbound`, `Reply`, `Transport`, `Registry` |
 | `chat/chattest/` | the fake transport and the conformance suite every transport must pass |
 | `internal/telegram`, `internal/discord` | the two transports |
-| `core/` | orchestration: org resolution, role checks, command dispatch, the free-text fallback |
+| `internal/app` | wires the server components together and runs them |
+| `internal/config` | environment loading and validation |
+| `internal/money` | exact fixed-point money type |
+| `internal/pgtest` | embedded Postgres harness for tests |
+| `cmd/stelfind` | production server entrypoint, configured through the environment |
+| `cmd/stelfin-dev` | local development server: embedded Postgres, `.env`, testnet defaults |
+| `cmd/stelfinctl` | operator CLI: list, suspend, and resume workspaces |
+| `core/` | orchestration: org resolution, role checks, command dispatch, treasuries/proposals, free-text fallback |
 | `api/` | HTTP only: webhooks, the signing endpoints, the token types |
-| `intent/`, `decoder/` | tokenizer, verifier, normalizer, resolver; the Claude decoder |
+| `api/intent`, `api/decoder` | tokenizer, verifier, normalizer, resolver; the Claude decoder |
 | `identity/` | SEP-10 challenges, identity linking, roles |
-| `treasury/` | treasuries, signer sets, proposals |
 | `signer/` | the signing seam and its implementations |
-| `connector/` | the connector model, guard, and adapters |
-| `mcpserver/` | stelfin as an MCP server |
-| `ledger/`, `ledger/store/` | the double-entry engine, and every query in the system |
+| `connector/` | the connector model and guard |
+| `connector/egress` | SSRF-checked outbound HTTP client for connectors |
+| `connector/mcpclient` | outbound MCP client adapter |
+| `connector/sheets` | Google Sheets connector adapter |
+| `connector/webhook` | outbound webhook connector adapter |
+| `mcp/` | stelfin as an MCP server at `POST /mcp` |
+| `ledger/`, `ledger/store/` | the double-entry engine, migrations, and every org-scoped query in the system |
 | `settlement/` | transaction construction, description, submission — classic and Soroban |
 | `ingestion/` | Horizon and Soroban event ingestion |
-| `contracts/` | the Rust workspace |
-| `web/` | the pages that verify and sign |
+| `contracts/` | the Rust Soroban workspace (`dao-treasury`, `connector-registry`) and deployment metadata |
+| `contracts/treasuryabi` | Go ABI encoding/decoding for the Soroban treasury contract |
+| `web/` | the static pages that verify and sign |
 | `marketing/` | the public site (a separate Next.js module) |
+| `e2e/` | end-to-end tests against live testnet (`make e2e`, `make e2e-browser`) |
 
 ## The seams
 

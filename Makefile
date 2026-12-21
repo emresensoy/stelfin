@@ -56,7 +56,7 @@ e2e-browser: ## The same flow, with every signing page walked in headless Chrome
 
 .PHONY: test-js
 test-js: ## Check the browser's renderer against the Go corpus, and its shape rules
-	@cd web/static && $(NODE) --test describe.test.js policy.test.js pages.test.js styles.test.js devicekey.test.js linktoken.test.js chain.test.js clipboard.test.js wallet.test.js treasury.test.js statementfile.test.js outcome.test.js
+	@cd web/static && $(NODE) --test '*.test.js'
 
 .PHONY: check-web
 check-web: ## Typecheck, lint and build the marketing site
@@ -88,6 +88,12 @@ cover: ## Tests with a coverage report at coverage.html
 fuzz-money: ## Fuzz the fixed-point money parser
 	$(GO) test ./internal/money/ -run=xxx -fuzz=FuzzStringRoundTrip -fuzztime=$(FUZZTIME)
 	$(GO) test ./internal/money/ -run=xxx -fuzz=FuzzParseNeverPanics -fuzztime=$(FUZZTIME)
+
+.PHONY: fuzz-intent
+fuzz-intent: ## Fuzz the intent amount normaliser, tokenizer, and verifier
+	$(GO) test ./api/intent/ -run=xxx -fuzz=FuzzNormalizeAmount -fuzztime=$(FUZZTIME)
+	$(GO) test ./api/intent/ -run=xxx -fuzz=FuzzTokenize -fuzztime=$(FUZZTIME)
+	$(GO) test ./api/intent/ -run=xxx -fuzz=FuzzVerifyNeverPanics -fuzztime=$(FUZZTIME)
 
 .PHONY: tidy
 tidy: ## Sync go.mod and go.sum

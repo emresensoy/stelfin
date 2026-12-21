@@ -67,7 +67,7 @@ func (s *Service) pay(ctx context.Context, r *request) error {
 
 	amount, err := money.Parse(amountText)
 	if err != nil {
-		return r.reply(ctx, fmt.Sprintf("I couldn't read %q as an amount.", amountText))
+		return r.reply(ctx, amountRefusal(amountText, "an amount"))
 	}
 	if amount <= 0 {
 		return r.reply(ctx, "A payment has to be for more than nothing.")

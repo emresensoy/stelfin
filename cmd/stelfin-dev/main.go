@@ -50,10 +50,26 @@ func main() {
 	}
 }
 
+// clearPlaceholders unsets literal .env.example placeholder values so that
+// copying .env.example does not break local development defaults.
+func clearPlaceholders(log *slog.Logger) {
+	placeholders := []struct{ env, value string }{
+		{"STELFIN_TREASURY_SEED", "S..."},
+		{"STELFIN_ASSET_ISSUER", "G..."},
+	}
+	for _, p := range placeholders {
+		if os.Getenv(p.env) == p.value {
+			os.Unsetenv(p.env)
+			log.Info("ignoring .env.example placeholder; using development default", "variable", p.env, "placeholder", p.value)
+		}
+	}
+}
+
 func run(log *slog.Logger) error {
 	if err := loadDotEnv(".env"); err != nil {
 		return err
 	}
+	clearPlaceholders(log)
 
 	switch strings.ToLower(os.Getenv("STELFIN_NETWORK")) {
 	case "", "testnet":

@@ -237,7 +237,7 @@ func (s *Service) limits(ctx context.Context, r *request) error {
 		default:
 			n, err := money.Parse(value)
 			if err != nil || n <= 0 {
-				return r.reply(ctx, fmt.Sprintf("I couldn't read %q as an amount. A number, or \"none\".", change.value))
+				return r.reply(ctx, amountRefusal(change.value, "an amount")+` Use "none" to remove the limit.`)
 			}
 			*change.into = n
 		}
