@@ -1,0 +1,14 @@
+# The toolchain the committed WASM hashes were built with.
+#
+# Not `stable`: rustc writes its own version into every contract (the `rsver`
+# entry of the contractmetav0 section), so a build with any other compiler —
+# even 1.97.0 — produces different bytes and a different hash from the same
+# source. The version here is read from the WASM that is on testnet, not
+# guessed; contracts/deployments.json and CONTRIBUTING.md say how to check it.
+#
+# The stellar CLI is pinned the same way, in the Makefile (STELLAR_CLI_VERSION),
+# because it writes its own version (`cliver`) into the same section.
+[toolchain]
+channel = "1.97.1"
+targets = ["wasm32v1-none"]
+profile = "minimal"

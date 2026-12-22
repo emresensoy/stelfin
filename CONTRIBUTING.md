@@ -50,7 +50,7 @@ their own toolchain and their own command, and CI runs all of them:
 
 | You changed          | You need                                  | Run                                                |
 | -------------------- | ----------------------------------------- | -------------------------------------------------- |
-| `contracts/` (Rust)  | Rust, and the `stellar` CLI to build WASM | `make test-contracts`, then `make build-contracts` |
+| `contracts/` (Rust)  | rustup, and the pinned `stellar` CLI      | `make test-contracts`, then `make verify-wasm`     |
 | `marketing/` (Next)  | Node                                      | `make check-web`                                   |
 | anything on testnet  | network access                            | `make e2e` (see [running locally](docs/running-locally.md)) |
 
@@ -66,6 +66,41 @@ testnet yourself and do not edit the upload transaction** — a maintainer does 
 upload, because it spends from the project's deployer account. `make test-deploy`
 (which reads the code back from testnet) will fail on your branch until then, and
 that is expected.
+
+### Which tools build the committed hashes
+
+The WASM hash depends on more than the source: rustc and the `stellar` CLI each
+write their own version into the contract (`rsver` and `cliver` in its
+`contractmetav0` section), so the same source built with another compiler or
+CLI is a different hash. Both are pinned:
+
+| Tool         | Version  | Pinned in                                       |
+| ------------ | -------- | ----------------------------------------------- |
+| rustc        | `1.97.1` | `contracts/rust-toolchain.toml` (rustup reads it, with the `wasm32v1-none` target) |
+| `stellar`    | `25.2.0` | `STELLAR_CLI_VERSION` in the `Makefile`         |
+| soroban-sdk  | `27.0.6` | `contracts/Cargo.toml`                          |
+
+Install the CLI from its
+[v25.2.0 release](https://github.com/stellar/stellar-cli/releases/tag/v25.2.0)
+(or `cargo install --locked stellar-cli --version 25.2.0`). `make
+build-contracts` and `make verify-wasm` refuse to run with any other version
+rather than produce a hash that matches nothing.
+
+These versions were not guessed. The contract-code entry on testnet *is* the
+WASM, and its `contractmetav0` section names the tools that built it, so you can
+check them yourself:
+
+```bash
+stellar contract fetch --wasm-hash e229a1d4f0fcbe5deb9abb78ed99db0c186a4254d15bf62c04e0727d9e64d14a \
+  --network testnet -o dao_treasury.wasm
+stellar contract info meta --wasm dao_treasury.wasm   # rsver 1.97.1, cliver 25.2.0#2848488…
+```
+
+`make verify-wasm` rebuilds both contracts with those tools and compares them to
+`contracts/deployments.json`; unlike the plain test, it fails instead of skipping
+when a tool is missing. CI runs it on every PR that touches `contracts/` and on
+every push to `main`. If you bump either version, every hash changes and both
+contracts need a new upload, so that is a maintainer's change, not a drive-by.
 
 ## Reporting a vulnerability
 

@@ -214,9 +214,16 @@ source, and `go test -tags=integration ./contracts/` reads the contract-code
 entry back off the network and hashes what it returns. The last of those cannot
 pass unless the upload really happened.
 
+Both hashes are built with rustc `1.97.1` (`contracts/rust-toolchain.toml`) and
+`stellar` CLI `25.2.0` (`STELLAR_CLI_VERSION` in the `Makefile`); the WASM on
+testnet names those same versions in its own metadata. Any other compiler or CLI
+produces different bytes from the same source — see
+[CONTRIBUTING.md](CONTRIBUTING.md#which-tools-build-the-committed-hashes).
+
 ```bash
 make test-contracts    # the Rust suites, including the negative-auth tests
 make build-contracts   # the release WASM the committed hashes come from
+make verify-wasm       # rebuild and compare to the committed hashes (CI runs this)
 make test-deploy       # prove those hashes are on testnet (needs network)
 ```
 

@@ -1,0 +1,83 @@
+# Does this source build to the WASM that is on testnet?
+#
+# The other half of that proof, `make test-deploy`, reads the code back off the
+# network and stays off the gate (see ci.yml). This half is hermetic, so it can
+# gate: it rebuilds both contracts with the pinned compiler and CLI and compares
+# their SHA-256 to contracts/deployments.json.
+#
+# Its own workflow rather than a job in ci.yml so it can run only when it can
+# change: a PR that touches the contracts or the build, and every push to main.
+
+name: wasm
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'contracts/**'
+      - 'Makefile'
+      - '.github/workflows/wasm.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wasm-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The release tarball's SHA-256, checked before it is unpacked. The version
+  # itself comes from the Makefile (`make stellar-cli-version`).
+  STELLAR_CLI_SHA256: da809a7b6ec3e66a5dd6ebdf199cdd638007bd5c063bfd6d18ae63a18b1b86b6
+
+jobs:
+  verify-wasm:
+    name: verify-wasm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # rustup reads contracts/rust-toolchain.toml: the exact compiler and the
+      # wasm32v1-none target, nothing from `stable`.
+      - name: Install the pinned Rust toolchain
+        working-directory: contracts
+        run: |
+          rustup toolchain install
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: contracts
+
+      - name: Read the pinned stellar CLI version
+        id: cli
+        run: echo "version=$(make -s stellar-cli-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the stellar CLI
+        id: cli-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/stellar-cli
+          key: stellar-cli-${{ steps.cli.outputs.version }}-${{ env.STELLAR_CLI_SHA256 }}
+
+      - name: Install the pinned stellar CLI
+        if: steps.cli-cache.outputs.cache-hit != 'true'
+        env:
+          VERSION: ${{ steps.cli.outputs.version }}
+        run: |
+          tarball="stellar-cli-${VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL -o "$tarball" \
+            "https://github.com/stellar/stellar-cli/releases/download/v${VERSION}/${tarball}"
+          echo "${STELLAR_CLI_SHA256}  ${tarball}" | sha256sum -c -
+          mkdir -p ~/.local/stellar-cli
+          tar -xzf "$tarball" -C ~/.local/stellar-cli stellar
+
+      - run: echo "$HOME/.local/stellar-cli" >> "$GITHUB_PATH"
+
+      - run: make verify-wasm

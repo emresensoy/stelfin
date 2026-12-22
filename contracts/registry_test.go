@@ -52,15 +52,22 @@ func TestLookup(t *testing.T) {
 //
 // Skipped when the toolchain is absent, because requiring cargo to run `go
 // test ./...` would make the Go suite un-runnable for anyone touching the Go.
+// `make verify-wasm` sets STELFIN_REQUIRE_WASM_TOOLCHAIN, and then a missing
+// tool is a failure: a check that can quietly skip is not a check in CI.
 func TestTheCommittedHashesAreThisSourcesHashes(t *testing.T) {
+	required := os.Getenv("STELFIN_REQUIRE_WASM_TOOLCHAIN") != ""
+	skip := t.Skip
+	if required {
+		skip = t.Fatal
+	}
 	if testing.Short() {
-		t.Skip("rebuilding the contracts takes minutes")
+		skip("rebuilding the contracts takes minutes")
 	}
 	if _, err := exec.LookPath("stellar"); err != nil {
-		t.Skip("the stellar CLI is not installed")
+		skip("the stellar CLI is not installed")
 	}
 	if _, err := exec.LookPath("cargo"); err != nil {
-		t.Skip("cargo is not installed")
+		skip("cargo is not installed")
 	}
 
 	root, err := filepath.Abs(".")
@@ -101,7 +108,8 @@ func TestTheCommittedHashesAreThisSourcesHashes(t *testing.T) {
 			t.Errorf(
 				"%s: this source builds to %s, and the manifest says %s.\n"+
 					"Either the contract changed and the manifest was not updated, or it "+
-					"was updated without re-uploading — and the second is worse.",
+					"was updated without re-uploading — and the second is worse. (Or the "+
+					"build did not use the pinned tools: see `make check-wasm-tools`.)",
 				name, got, deployment.WasmHash)
 		}
 	}

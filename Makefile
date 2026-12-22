@@ -66,9 +66,39 @@ check-web: ## Typecheck, lint and build the marketing site
 test-contracts: ## The Rust contracts, including the negative-auth suite
 	$(CARGO) test --manifest-path contracts/Cargo.toml
 
+# The stellar CLI that built the committed WASM. It writes its own version into
+# every contract it builds (`cliver` in the contractmetav0 section), so a newer
+# CLI on the same source is a different hash. The Rust half of the pin is
+# contracts/rust-toolchain.toml. CI reads this value with `make
+# stellar-cli-version`, so a bump is this line and the checksum in
+# .github/workflows/wasm.yml, nothing else.
+STELLAR_CLI_VERSION := 25.2.0
+WASM_RUSTC_VERSION  := $(shell sed -n 's/^channel *= *"\(.*\)"/\1/p' contracts/rust-toolchain.toml)
+
+.PHONY: stellar-cli-version
+stellar-cli-version: ## Print the pinned stellar CLI version (CI reads it)
+	@echo $(STELLAR_CLI_VERSION)
+
+# Fails, with what to install, instead of building with whatever is on PATH:
+# a build with the wrong tools does not fail, it just produces another hash.
+.PHONY: check-wasm-tools
+check-wasm-tools:
+	@command -v stellar >/dev/null || { echo "stellar CLI not found: install stellar-cli $(STELLAR_CLI_VERSION) (see CONTRIBUTING.md)"; exit 1; }
+	@command -v cargo >/dev/null || { echo "cargo not found: install rustup, which reads contracts/rust-toolchain.toml"; exit 1; }
+	@got="$$(stellar --version | head -n1)"; \
+	case "$$got" in "stellar $(STELLAR_CLI_VERSION) "*) ;; \
+	*) echo "stellar CLI is \"$$got\", the committed hashes need $(STELLAR_CLI_VERSION)"; exit 1;; esac
+	@got="$$(cd contracts && rustc --version)"; \
+	case "$$got" in "rustc $(WASM_RUSTC_VERSION) "*) ;; \
+	*) echo "contracts/ builds with \"$$got\", the committed hashes need rustc $(WASM_RUSTC_VERSION) (contracts/rust-toolchain.toml; is rustup installed?)"; exit 1;; esac
+
 .PHONY: build-contracts
-build-contracts: ## Build the release WASM the committed hashes are taken from
+build-contracts: check-wasm-tools ## Build the release WASM the committed hashes are taken from
 	@cd contracts && stellar contract build
+
+.PHONY: verify-wasm
+verify-wasm: check-wasm-tools ## Rebuild the contracts and check them against the committed hashes
+	STELFIN_REQUIRE_WASM_TOOLCHAIN=1 $(GO) test ./contracts/ -run TestTheCommittedHashesAreThisSourcesHashes -count=1 -v
 
 .PHONY: test-deploy
 test-deploy: ## Prove the committed WASM hashes are on testnet (needs network)
