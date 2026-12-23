@@ -26,9 +26,9 @@
       "package": "connector-registry",
       "networks": {
         "testnet": {
-          "wasm_hash": "903898770dba6b113fb7f60c3f81cc430d3492613ba876993829be952b10d25e",
-          "upload_tx": "66eaf4fd5ea8e721ed734373b39a174fad96db8854df9d3963ecae905835d501",
-          "uploaded_at": "2026-09-09"
+          "wasm_hash": "6cad0c30c52b95babaa4f84aa40df1418459b901acbaed57cbb3937d415bf3cf",
+          "upload_tx": "5d0ceaff2c884b2568c7806243d16e2b407ab2517c921e9d5bbebda587d6cf58",
+          "uploaded_at": "2026-12-23"
         }
       }
     }

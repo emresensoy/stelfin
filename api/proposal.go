@@ -181,10 +181,28 @@ func (s *Service) openProposal(
 	ctx context.Context, scope Scope, org store.Org, treasury store.Treasury,
 	kind string, ops []txnbuild.Operation, memo string, amount money.Stroops, by store.MemberID,
 ) (*ProposalView, error) {
+	return s.openProposalWithMemo(ctx, scope, org, treasury, kind, ops, memoOf(memo), amount, by)
+}
+
+// openProposalWithMemo is openProposal for a memo that is not somebody's note:
+// an anchor's, which may be a number or a hash.
+func (s *Service) openProposalWithMemo(
+	ctx context.Context, scope Scope, org store.Org, treasury store.Treasury,
+	kind string, ops []txnbuild.Operation, memo txnbuild.Memo, amount money.Stroops, by store.MemberID,
+) (*ProposalView, error) {
+	// Everyone the proposal pays, before there is anything for a signer to see.
+	for _, op := range ops {
+		if p, ok := op.(*txnbuild.Payment); ok {
+			if err := s.screen(p.Destination); err != nil {
+				return nil, err
+			}
+		}
+	}
+
 	tx, err := s.settle.Build(ctx, settlement.BuildRequest{
 		Source:     treasury.Address,
 		Operations: ops,
-		Memo:       memoOf(memo),
+		Memo:       memo,
 		Timeout:    org.ProposalTTL,
 	})
 	if err != nil {
@@ -225,7 +243,7 @@ func (s *Service) openProposal(
 		ExpiresAt:   time.Unix(tx.Timebounds().MaxTime, 0).UTC(),
 	})
 	if err != nil {
-		return nil, err
+		return nil, ceilingRefusal(err)
 	}
 
 	return s.viewOf(ctx, scope, proposal, treasury, tx, description)
@@ -346,8 +364,15 @@ func (s *Service) Approve(
 	if proposal.Status != store.ProposalOpen {
 		return nil, fmt.Errorf("%w: %d is %s", store.ErrProposalClosed, id, proposal.Status)
 	}
+	if err := s.quoteStillHolds(ctx, scope, id); err != nil {
+		return nil, err
+	}
 	treasury, err := s.store.Treasury(ctx, scope.Org, proposal.Treasury)
 	if err != nil {
+		return nil, err
+	}
+	// Nobody's signature is collected for a payment to a listed payee.
+	if err := s.screenTx(proposal.XDR, treasury.Address); err != nil {
 		return nil, err
 	}
 
@@ -428,8 +453,15 @@ func (s *Service) ExecuteProposal(
 	if view.Proposal.Status != store.ProposalOpen {
 		return nil, fmt.Errorf("%w: %d is %s", store.ErrProposalClosed, id, view.Proposal.Status)
 	}
+	if err := s.quoteStillHolds(ctx, scope, id); err != nil {
+		return nil, err
+	}
 	if !view.Weighed() {
 		return nil, fmt.Errorf("%w: %d of %d", ErrNotEnoughSignatures, view.Have, view.Need)
+	}
+	// A payee may have been listed since this was proposed and signed.
+	if err := s.screenTx(view.Proposal.XDR, view.Treasury.Address); err != nil {
+		return nil, err
 	}
 	// The treasury's own rules, checked again here and not only when it was
 	// proposed: a payee's hold, the list and the tiers are what they are now.

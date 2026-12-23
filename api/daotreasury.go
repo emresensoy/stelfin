@@ -505,10 +505,15 @@ func (s *Service) DescribeAction(a treasuryabi.Action) string {
 }
 
 // DescribePolicy writes a policy on one line.
+//
+// The spending allowance is said as what it is: one number and one window,
+// shared by every token the treasury holds. A spend of either draws on the same
+// allowance, counted in each token's smallest unit, so it is not a limit per
+// asset and must not read like one.
 func DescribePolicy(p treasuryabi.Policy) string {
 	spend := "no spending without a proposal"
 	if p.SpendLimit != nil && p.SpendLimit.Sign() > 0 {
-		spend = fmt.Sprintf("up to %s without a proposal every %s",
+		spend = fmt.Sprintf("up to %s in total, across every token, without a proposal every %s",
 			TokenAmount(p.SpendLimit), Span(p.SpendWindow))
 	}
 	return fmt.Sprintf(
@@ -777,6 +782,9 @@ func (s *Service) ProposeOnChain(
 	ctx context.Context, scope Scope, treasury store.Treasury, member store.Member,
 	action treasuryabi.Action, note string,
 ) (*PreparedCall, error) {
+	if err := s.screenAction(action); err != nil {
+		return nil, err
+	}
 	note = strings.TrimSpace(note)
 	memo := noteMemo(note)
 
@@ -808,6 +816,10 @@ func (s *Service) VoteOnChain(
 	}
 	vote := "against"
 	if approve {
+		// Voting against a listed payee stays possible.
+		if err := s.screenAction(proposal.Action); err != nil {
+			return nil, err
+		}
 		vote = "for"
 	}
 	return s.prepareMemberCall(ctx, scope, memberCall{
@@ -845,6 +857,9 @@ func (s *Service) SpendOnChain(
 ) (*PreparedCall, error) {
 	who, err := memberArg(member)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.screen(to); err != nil {
 		return nil, err
 	}
 	token, tokenArg, err := s.tokenOf(asset)
@@ -1171,6 +1186,15 @@ func (s *Service) ExecuteOnChain(
 	cfg, err := s.relayFor(scope, treasury)
 	if err != nil {
 		return settlement.Result{}, err
+	}
+	if s.cfg.Screening != nil {
+		proposal, err := s.ChainProposalByID(ctx, scope, treasury, id)
+		if err != nil {
+			return settlement.Result{}, err
+		}
+		if err := s.screenAction(proposal.Action); err != nil {
+			return settlement.Result{}, err
+		}
 	}
 	return s.relay(ctx, cfg, treasury.Address, "execute", treasuryabi.U32(id))
 }
