@@ -18,6 +18,7 @@ import (
 	"github.com/stelfin/stelfin/api/decoder"
 	"github.com/stelfin/stelfin/internal/config"
 	"github.com/stelfin/stelfin/internal/money"
+	"github.com/stelfin/stelfin/signer"
 )
 
 func logged() (*slog.Logger, *bytes.Buffer) {
@@ -130,36 +131,40 @@ func TestConnectorsFor(t *testing.T) {
 
 func TestContractTreasuriesFor(t *testing.T) {
 	operator := keypair.MustRandom()
+	local, err := signer.NewLocal(operator.Seed(), network.TestNetworkPassphrase, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	log, _ := logged()
 	base := config.Config{NetworkPassphrase: network.TestNetworkPassphrase}
 
-	if got, err := contractTreasuriesFor(&base, operator, log); got != nil || err != nil {
+	if got, err := contractTreasuriesFor(&base, local, operator.Address(), log); got != nil || err != nil {
 		t.Errorf("no soroban: %+v, %v", got, err)
 	}
 
 	cfg := base
 	cfg.SorobanRPCURL = "https://rpc.example"
-	got, err := contractTreasuriesFor(&cfg, operator, log)
+	got, err := contractTreasuriesFor(&cfg, local, operator.Address(), log)
 	if err != nil || got == nil || got.WasmHash == "" || got.RelayAddress != operator.Address() || got.SignRelay == nil {
 		t.Fatalf("with soroban: %+v, %v", got, err)
 	}
 
 	relay := keypair.MustRandom()
 	cfg.RelaySeed = relay.Seed()
-	got, err = contractTreasuriesFor(&cfg, operator, log)
+	got, err = contractTreasuriesFor(&cfg, local, operator.Address(), log)
 	if err != nil || got == nil || got.RelayAddress != relay.Address() {
 		t.Errorf("with a relay: %+v, %v", got, err)
 	}
 
 	cfg.RelaySeed = "not a seed"
-	if _, err := contractTreasuriesFor(&cfg, operator, log); err == nil {
+	if _, err := contractTreasuriesFor(&cfg, local, operator.Address(), log); err == nil {
 		t.Error("an unreadable relay seed was accepted")
 	}
 
 	// Whether or not the code has been uploaded to the public network, starting
 	// there is not an error.
 	mainnet := config.Config{NetworkPassphrase: network.PublicNetworkPassphrase, SorobanRPCURL: "https://rpc.example"}
-	if _, err := contractTreasuriesFor(&mainnet, operator, log); err != nil {
+	if _, err := contractTreasuriesFor(&mainnet, local, operator.Address(), log); err != nil {
 		t.Errorf("public network: %v", err)
 	}
 }

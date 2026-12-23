@@ -42,10 +42,46 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime/debug"
+	"slices"
 )
 
-// Protocol version this server implements.
-const protocolVersion = "2024-11-05"
+// supportedVersions are the protocol revisions this server speaks, oldest
+// first. What it uses of each — initialize, tools/list and tools/call with
+// text content over a plain JSON reply — is the same in all three, which is
+// the same set stelfin's own client accepts (connector/mcpclient/wire.go). A
+// later revision is added here only after reading its changelog for anything
+// a server that claims it must then do.
+var supportedVersions = []string{"2024-11-05", "2025-03-26", "2025-06-18"}
+
+// versionHeader is the header an HTTP client sends on every request after
+// initialize, from revision 2025-06-18.
+const versionHeader = "MCP-Protocol-Version"
+
+// supportsVersion reports whether this server speaks revision v.
+func supportsVersion(v string) bool { return slices.Contains(supportedVersions, v) }
+
+// negotiateVersion is the revision initialize answers with: the one the
+// client asked for when this server speaks it, otherwise the newest it does,
+// which the client may then accept or disconnect from.
+func negotiateVersion(requested string) string {
+	if supportsVersion(requested) {
+		return requested
+	}
+	return supportedVersions[len(supportedVersions)-1]
+}
+
+// serverVersion is this build's own version, for serverInfo: the module
+// version a release is built at, or "dev" for a local build, which reports
+// none. It is never a protocol revision.
+var serverVersion = func() string {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		if v := info.Main.Version; v != "" && v != "(devel)" {
+			return v
+		}
+	}
+	return "dev"
+}()
 
 // JSON-RPC error codes, as the specification numbers them.
 const (

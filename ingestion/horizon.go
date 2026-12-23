@@ -96,6 +96,8 @@ func recordOf(op operations.Operation) (Record, error) {
 			return Record{}, fmt.Errorf("ingestion: operation %s has unparseable amount %q: %w",
 				o.ID, o.Amount, err)
 		}
+		// From and To are always G… accounts. Horizon puts a muxed address in
+		// FromMuxed and ToMuxed beside them, and the books are kept by account.
 		base.Movements = []Movement{{
 			From: o.From, To: o.To,
 			AssetType: o.Asset.Type, AssetCode: o.Asset.Code, AssetIssuer: o.Asset.Issuer,

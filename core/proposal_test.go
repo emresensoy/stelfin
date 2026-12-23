@@ -66,6 +66,25 @@ func TestPayOpensAProposalAndHandsOutALink(t *testing.T) {
 	}
 }
 
+// TestPayTakesAMuxedAddress: exchanges hand these out as deposit addresses, and
+// the whole of it has to reach the proposal.
+func TestPayTakesAMuxedAddress(t *testing.T) {
+	h := newHarness(t, true)
+	_, tr := proposerIn(t, h, "-420046")
+	const to = "MCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZJ7777777777774ZU2"
+
+	if err := h.handle(t, message("-420046", "pay", "10 to "+to)); err != nil {
+		t.Fatalf("pay: %v", err)
+	}
+	open, ok, err := h.store.OpenProposal(context.Background(), tr.Org, tr.ID)
+	if err != nil || !ok {
+		t.Fatalf("open proposal: %v (found %v)", err, ok)
+	}
+	if !strings.Contains(open.Description, to) {
+		t.Errorf("proposed %q, which does not pay %s", open.Description, to)
+	}
+}
+
 // TestPayReadsItsArgumentsFromText: Telegram has no structured options, so a
 // /pay that read only those could answer nothing but its own usage line there.
 func TestPayReadsItsArgumentsFromText(t *testing.T) {
@@ -310,6 +329,7 @@ func TestPayRefusesWhatItCannotSend(t *testing.T) {
 		"no destination": payMessage("-420004", "10", ""),
 		"bad amount":     payMessage("-420004", "a lot", keypair.MustRandom().Address()),
 		"zero":           payMessage("-420004", "0", keypair.MustRandom().Address()),
+		"mistyped muxed": payMessage("-420004", "10", "MCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZJ7777777777774ZU3"),
 		"not an account": payMessage("-420004", "10", "CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE"),
 	} {
 		t.Run(name, func(t *testing.T) {

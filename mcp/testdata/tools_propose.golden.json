@@ -108,7 +108,7 @@
                 "type": "string"
               },
               "to": {
-                "description": "A Stellar account address (G…). Saved names are not accepted.",
+                "description": "A Stellar account address (G…), or a muxed address (M…). Saved names are not accepted.",
                 "type": "string"
               }
             },

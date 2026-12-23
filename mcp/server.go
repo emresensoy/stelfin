@@ -110,6 +110,15 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, fail(req.ID, codeInvalidRequest, "jsonrpc must be 2.0"))
 		return
 	}
+	// After initialize a client names the revision it negotiated on every
+	// request. A revision this server does not speak is refused as the
+	// transport specifies; no header at all is a client from before the header
+	// existed, and is served.
+	if v := r.Header.Get(versionHeader); req.Method != "initialize" && v != "" && !supportsVersion(v) {
+		http.Error(w, "unsupported "+versionHeader+": "+v, http.StatusBadRequest)
+		return
+	}
+
 	// A JSON-RPC message with no id member is a notification. An absent id
 	// leaves req.ID empty, whereas an explicit "id": null unmarshals to "null".
 	if len(req.ID) == 0 {
@@ -139,15 +148,21 @@ func (s *Server) dispatch(
 ) response {
 	switch req.Method {
 	case "initialize":
+		var params struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		// A missing or malformed params is a client that asked for nothing in
+		// particular, and gets the newest revision.
+		_ = json.Unmarshal(req.Params, &params)
 		return ok(req.ID, map[string]any{
-			"protocolVersion": protocolVersion,
+			"protocolVersion": negotiateVersion(params.ProtocolVersion),
 			// Tools and nothing else. No sampling, no elicitation, no roots:
 			// each of those lets a server ask something of the client's model,
 			// and none is needed to answer questions about a ledger.
 			"capabilities": map[string]any{"tools": map[string]any{}},
 			"serverInfo": map[string]any{
 				"name":    "stelfin",
-				"version": protocolVersion,
+				"version": serverVersion,
 			},
 		})
 

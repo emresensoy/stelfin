@@ -96,7 +96,13 @@ by position in that order when it has no headings.
 STELFIN_DATABASE_URL=… go run ./cmd/stelfinctl orgs
 STELFIN_DATABASE_URL=… go run ./cmd/stelfinctl suspend 7     # and: resume 7
 STELFIN_DATABASE_URL=… go run ./cmd/stelfinctl ingestion   # how far each stream has read
+go run ./cmd/stelfinctl config check   # validate the environment, print it redacted
 ```
+
+`config check` loads the configuration exactly as the server does and prints it
+with every secret reduced to whether it is set. It exits 1 with the validation
+error when something is wrong, and it never connects to the database, so it can
+run in a deploy pipeline before the database is reachable.
 
 Or, without a restart: set `STELFIN_READONLY_FILE=/run/stelfin/readonly`, and
 `touch` that file to stop everything, `rm` it to resume.
@@ -183,6 +189,54 @@ Discord delivers a bot nothing but slash commands, so a sentence is sent with
 points anywhere other than where this server is reachable, the links in the
 bot's replies open somebody else's page.
 
+## Pay a bank account
+
+Set `STELFIN_ANCHOR_DOMAIN` to an anchor that offers SEP-24 withdrawals of the
+deployment's asset. For testnet that is `testanchor.stellar.org`, with
+`STELFIN_ASSET_CODE=USDC` and
+`STELFIN_ASSET_ISSUER=GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`.
+`STELFIN_ANCHOR_CURRENCY` is what the bank account is paid in (`iso4217:USD`),
+and is required. `STELFIN_ANCHOR_DELIVERY_METHOD` (`WIRE`) and
+`STELFIN_ANCHOR_COUNTRY` (`US`) go with the quote when the anchor wants them.
+
+A firm SEP-38 quote is taken when the payout starts. On the test anchor, the
+transaction record states a different payout and fee from that quote; stelfin
+shows both, so do not treat the test anchor's figures as meaningful.
+
+1. A proposer runs `/payout 5`. stelfin takes a quote, opens a withdrawal and gives them the
+   anchor's own form for the bank details, which stelfin never sees.
+2. They run `/payout #1`. The signing page shows what the payee receives, the
+   fee and the quoted rate, and the treasury's signers approve it like any
+   payment. The anchor is a payee and never a signer.
+3. stelfin reports the anchor's status in the chat as it changes.
+
+The envelope expires no later than the anchor's quote, and an expired quote is
+never replaced: start the payout again.
+
+**Tested:** only `testanchor.stellar.org`, USDC on testnet, to a US wire
+(`iso4217:USD`). No other anchor, asset or corridor has been tried, and SEP-31
+is not implemented: the test anchor does not offer it.
+
+The server signs in to the anchor (SEP-10) as the operator account, so anchors
+see one customer account for every workspace. An anchor that requires the
+payment to come from the account that signed in will not work.
+## Connect a Slack app
+
+1. In [docs/slack-manifest.yaml](slack-manifest.yaml), replace
+   `YOUR_STELFIN_HOST` with the https host of your tunnel.
+2. At api.slack.com/apps choose **Create New App**, **From a manifest**, paste
+   the file, and install the app to your workspace.
+3. In `.env`: `STELFIN_SLACK_SIGNING_SECRET` (Basic Information) and
+   `STELFIN_SLACK_BOT_TOKEN` (OAuth & Permissions, starts `xoxb-`).
+4. `make dev`. If Slack could not verify the events URL while creating the app,
+   press **Retry** under Event Subscriptions once the server is up.
+5. In a channel, a workspace admin runs `/setup Acme`.
+
+`/pay`, `/send` and the rest work as slash commands anywhere. To write a
+sentence instead, invite stelfin to the channel and start the message with
+`@stelfin`. An app may declare only 50 slash commands, so the ones the manifest
+leaves out are run as `/stelfin <command>`.
+
 ## The flow, in chat
 
 | Who | Types | What happens |
@@ -192,7 +246,7 @@ bot's replies open somebody else's page.
 | anyone | `/link G…` | A link to a page where they sign a challenge proving the address is theirs. |
 | an admin | `/grant 12 approver` | Member #12 gets a role. Roles: observer, proposer, approver, admin. On Discord, pick the person instead. A role decides what the bot offers somebody, never whether their signature counts. Approvers are also who the first voters are in a treasury made with `/create_treasury`. |
 | an admin | `/link_treasury G…` | A link to a page where the account's signers prove control, with the weight a payment needs. |
-| a proposer | `/pay 250 to G… march invoice` | A proposal, and their own link to sign it. |
+| a proposer | `/pay 250 to G… march invoice` | A proposal, and their own link to sign it. An exchange's muxed `M…` deposit address works too. |
 | any signer | `/approve` | Their own link to sign the open proposal. |
 | anyone with a role | `/execute` | Submits it, once it has the signatures. |
 | whoever made it, or an admin | `/cancel` | Withdraws the open proposal. One account holds one at a time, so this is how a mistyped one is taken back. |
@@ -206,6 +260,7 @@ bot's replies open somebody else's page.
 | anyone | `/save mum G…`, `/saved`, `/forget mum` | Names for addresses, private to whoever saved them: "send 5 to mum". |
 | anyone | `/send 5 to mum` | The same as writing the sentence. On Discord, the only way to. |
 | an admin | `/statement`, `/statement 2026-11`, `/statement 2026-Q4`, `/statement 2026-11-01 to 2026-11-15` | A link to download the treasury's statement for the period as CSV: each movement in and out, and the opening and closing balance in each asset. Last month if no period is given. The link lasts 15 minutes, and stops working if the admin who asked stops being one. |
+| an admin | `/history`, `/history before:…` | The treasury's ten latest movements, newest first: when, in or out, how much of what, who was on the other side (named as `/statement` names them) and the start of the transaction hash. A full page ends with the `before:` that pages back. |
 | an admin | `/limits payment 5000 daily 20000` | Ceilings on what is put to this treasury's signers. `/limits` shows them. |
 | anyone with a role | `/policy` | The treasury's approval policy: tiers, the payee list and when each payee can be paid, the rule for anyone not listed, the hold on new payees, and where it is enforced. |
 | an admin | `/policy tier 10000 signers 2`, `/policy tier 50000 role admin`, `/policy tier 10000 off` | Asks the treasury's signers to put a tier in force, or drop one. A link to a page where they sign the whole new version; nothing changes until they have, with the weight a payment takes. |

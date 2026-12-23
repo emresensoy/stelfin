@@ -38,6 +38,9 @@ const (
 	goldenDest   = "GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U"
 	goldenIssuer = "GDWUSKGGFDI4FRXK5EBTRECZSVQSSWJHHJOGH6JWG3AUMFFMQ435DIAG"
 	goldenSigner = "GDFJHLAXAUMHA4OWPOB4P7YO72AQR2HMIUYFOXLXE2DZGM633K7HZDQP"
+	// goldenMuxed is goldenDest with the largest id there is, which a renderer
+	// that put it through a float would not give back.
+	goldenMuxed = "MCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZJ7777777777774ZU2"
 )
 
 func goldenClient(t *testing.T) *Client {
@@ -206,6 +209,21 @@ func goldenCases(t *testing.T) map[string]*txnbuild.Transaction {
 			Destination: goldenDest, DestAsset: txnbuild.NativeAsset{}, DestMin: "230.5",
 			Path: []txnbuild.Asset{txnbuild.NativeAsset{}},
 		}),
+
+		// Muxed destinations: the address the envelope carries and the account
+		// it belongs to are both described, for every operation that can name one.
+		"payment_muxed": buildGolden(t, nil, &txnbuild.Payment{
+			Destination: goldenMuxed, Amount: "10", Asset: usdc(),
+		}),
+		"path_payment_strict_send_muxed": buildGolden(t, nil, &txnbuild.PathPaymentStrictSend{
+			SendAsset: usdc(), SendAmount: "100",
+			Destination: goldenMuxed, DestAsset: txnbuild.NativeAsset{}, DestMin: "230.5",
+		}),
+		"path_payment_strict_receive_muxed": buildGolden(t, nil, &txnbuild.PathPaymentStrictReceive{
+			SendAsset: usdc(), SendMax: "100",
+			Destination: goldenMuxed, DestAsset: txnbuild.NativeAsset{}, DestAmount: "230.5",
+		}),
+		"account_merge_muxed": buildGolden(t, nil, &txnbuild.AccountMerge{Destination: goldenMuxed}),
 
 		"change_trust_removal": buildGolden(t, nil, &txnbuild.ChangeTrust{
 			Line: usdc().MustToChangeTrustAsset(), Limit: "0",

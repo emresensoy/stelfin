@@ -633,7 +633,15 @@ func (s *Service) payFromContract(ctx context.Context, r *request, treasury stor
 		return r.reply(ctx, "A payment has to be for more than nothing.")
 	}
 	if !payable(destination) {
-		return r.reply(ctx, "That destination isn't somewhere a payment can go. It needs to be a G… or C… address.")
+		saved, found, err := s.savedRecipient(ctx, r, destination)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return r.reply(ctx, "That destination isn't somewhere a payment can go. "+
+				"It needs to be a G… or C… address, or a name you saved with /save.")
+		}
+		destination = saved
 	}
 	asset, err := s.sender.TreasuryAsset(extra["asset"])
 	if handled, failed := s.refusedOnChain(ctx, r, treasury, err); handled || failed != nil {

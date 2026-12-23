@@ -99,6 +99,10 @@ type Transport struct {
 	http             *http.Client
 	pollHTTP         *http.Client
 
+	// sleep waits out a rate limit. A field so a test can observe the wait
+	// instead of sitting through it.
+	sleep func(ctx context.Context, d time.Duration) error
+
 	// me is who this bot is, once Start has asked. Nil until then.
 	me atomic.Pointer[botIdentity]
 
@@ -153,6 +157,7 @@ func New(cfg Config) (*Transport, error) {
 		pollTimeout:      pollTimeout,
 		pollRetryBackoff: pollRetryBackoff,
 		http:             client,
+		sleep:            sleepContext,
 		pollHTTP:         pollClient,
 		admin:            make(map[string]adminAnswer),
 	}, nil

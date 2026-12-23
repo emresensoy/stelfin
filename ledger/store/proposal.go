@@ -49,6 +49,18 @@ var (
 	ErrProposalClosed = errors.New("store: this proposal is no longer open")
 )
 
+// DailyCeilingError reports a proposal that would take a workspace past the
+// daily ceiling it set for itself.
+type DailyCeilingError struct {
+	// Limit is the ceiling; Asked is what the last twenty-four hours would
+	// come to with this proposal.
+	Limit, Asked money.Stroops
+}
+
+func (e *DailyCeilingError) Error() string {
+	return fmt.Sprintf("store: workspace daily ceiling is %s, this would make %s", e.Limit, e.Asked)
+}
+
 // ProposalID identifies a proposal.
 type ProposalID int64
 
@@ -147,6 +159,12 @@ func (s *Store) CreateProposal(ctx context.Context, p CreateProposalParams) (Pro
 		return Proposal{}, fmt.Errorf("store: expire the stale proposal: %w", err)
 	}
 
+	if p.Amount > 0 {
+		if err := checkDailyCeiling(ctx, tx, p.Org, p.Amount); err != nil {
+			return Proposal{}, err
+		}
+	}
+
 	out, err := scanProposal(tx.QueryRow(ctx, `
 		INSERT INTO proposals (
 			org_id, treasury_id, kind, base_xdr, tx_hash, source_seq,
@@ -178,6 +196,39 @@ func (s *Store) CreateProposal(ctx context.Context, p CreateProposalParams) (Pro
 		return Proposal{}, fmt.Errorf("store: commit proposal: %w", err)
 	}
 	return out, nil
+}
+
+// checkDailyCeiling refuses amount if it would take org past its daily ceiling.
+//
+// It runs inside the transaction that inserts the proposal, under a lock held
+// until that transaction ends. A caller's own check reads the day's total
+// before this, and two proposals racing each other would both pass it.
+func checkDailyCeiling(ctx context.Context, tx pgx.Tx, org ledger.OrgID, amount money.Stroops) error {
+	if _, err := tx.Exec(ctx,
+		`SELECT pg_advisory_xact_lock(hashtext('stelfin.daily_ceiling'), hashtext($1::text))`,
+		fmt.Sprint(int64(org))); err != nil {
+		return fmt.Errorf("store: lock the daily ceiling: %w", err)
+	}
+
+	var limit, so int64
+	if err := tx.QueryRow(ctx, `SELECT daily_ceiling_stroops FROM orgs WHERE id = $1`,
+		int64(org)).Scan(&limit); err != nil {
+		return fmt.Errorf("store: read the daily ceiling: %w", err)
+	}
+	if limit <= 0 {
+		return nil
+	}
+	// The same proposals ProposedSince counts.
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE(sum(amount_stroops), 0)::bigint FROM proposals
+		 WHERE org_id = $1 AND created_at > $2 AND status IN ('open', 'executed')`,
+		int64(org), time.Now().Add(-24*time.Hour)).Scan(&so); err != nil {
+		return fmt.Errorf("store: sum proposals: %w", err)
+	}
+	if total := money.Stroops(so) + amount; total > money.Stroops(limit) {
+		return &DailyCeilingError{Limit: money.Stroops(limit), Asked: total}
+	}
+	return nil
 }
 
 // Proposal returns one proposal.

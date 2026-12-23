@@ -7,12 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stellar/go-stellar-sdk/strkey"
-
 	"github.com/stelfin/stelfin/api"
 	"github.com/stelfin/stelfin/chat"
 	"github.com/stelfin/stelfin/internal/money"
 	"github.com/stelfin/stelfin/ledger/store"
+	"github.com/stelfin/stelfin/settlement"
 )
 
 // approveLinkLifetime bounds how long an approver's link is usable.
@@ -72,9 +71,17 @@ func (s *Service) pay(ctx context.Context, r *request) error {
 	if amount <= 0 {
 		return r.reply(ctx, "A payment has to be for more than nothing.")
 	}
-	if !strkey.IsValidEd25519PublicKey(destination) {
-		return r.reply(ctx,
-			"That destination isn't a Stellar account. It needs to be a G… address.")
+	if !settlement.ValidDestination(destination) {
+		saved, found, err := s.savedRecipient(ctx, r, destination)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return r.reply(ctx,
+				"That destination isn't a Stellar account. It needs to be a G… address, "+
+					"the M… address an exchange gave you, or a name you saved with /save.")
+		}
+		destination = saved
 	}
 
 	view, err := s.sender.ProposePayment(ctx, r.scope, api.ProposePaymentParams{
@@ -145,6 +152,22 @@ func (s *Service) pay(ctx context.Context, r *request) error {
 			"/execute %d once it has the weight.%s",
 		view.Proposal.ID, treasuryName(treasury), what,
 		view.Need, view.Have, link, view.Proposal.ID, view.Proposal.ID, policyLine(view)))
+}
+
+// savedRecipient returns the address the speaker saved under name. Their own
+// list and nobody else's: the same name in another member's list may be another
+// account entirely.
+func (s *Service) savedRecipient(ctx context.Context, r *request, name string) (string, bool, error) {
+	list, err := s.store.Beneficiaries(ctx, r.org.ID, r.actor.Ref())
+	if err != nil {
+		return "", false, err
+	}
+	for _, b := range list {
+		if strings.EqualFold(b.Label, name) {
+			return b.Address, true, nil
+		}
+	}
+	return "", false, nil
 }
 
 // overCeilingReply says which limit a proposal ran into and who can change it.
@@ -625,7 +648,7 @@ func eventActor(e store.ProposalEvent) string {
 // caller has nothing left to do.
 func (s *Service) soleTreasury(ctx context.Context, r *request) (store.Treasury, error) {
 	name := strings.TrimSpace(r.msg.Options["treasury"])
-	if name == "" && (r.msg.Command == "pay" || r.msg.Command == "statement" || r.msg.Command == "policy") {
+	if name == "" && (r.msg.Command == "pay" || r.msg.Command == "statement" || r.msg.Command == "history" || r.msg.Command == "policy") {
 		// Wherever in the line it was written. /pay's own reading takes
 		// everything after the address as a memo, and /statement everything
 		// else as its period, so a treasury named after some other
@@ -700,7 +723,10 @@ func (s *Service) proposalCommands() []*command {
 	number := []chat.Option{{Name: "id", Description: "The proposal number", Type: chat.OptString}}
 	payment := []chat.Option{
 		{Name: "amount", Description: "How much", Type: chat.OptString, Required: true},
-		{Name: "to", Description: "The G… account to pay", Type: chat.OptString, Required: true},
+		{
+			Name: "to", Description: "A G… account, an exchange's M… address, or a name you saved",
+			Type: chat.OptString, Required: true, Autocomplete: true,
+		},
 		{Name: "memo", Description: "A note that goes on chain", Type: chat.OptString},
 		{Name: "treasury", Description: "Which treasury, if there are several", Type: chat.OptString},
 	}

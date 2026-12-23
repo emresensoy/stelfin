@@ -78,7 +78,7 @@ func draftTool() Tool {
 		"properties": map[string]any{
 			"to": map[string]any{
 				"type":        "string",
-				"description": "A Stellar account address (G…). Saved names are not accepted.",
+				"description": "A Stellar account address (G…), or a muxed address (M…). Saved names are not accepted.",
 			},
 			"amount": map[string]any{
 				"type": "string",
